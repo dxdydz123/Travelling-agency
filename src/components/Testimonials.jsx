@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from "react"
 
 const testimonials = [
   {
+    id: 1,
     name: 'Rahul Sharma',
     role: 'Corporate Client, Noida',
     initial: 'R',
@@ -10,6 +11,7 @@ const testimonials = [
     color: '#1a3a6e',
   },
   {
+    id: 2,
     name: 'Priya & Family',
     role: 'Family Tour, Delhi',
     initial: 'P',
@@ -18,6 +20,7 @@ const testimonials = [
     color: '#d96b10',
   },
   {
+    id: 3,
     name: 'Sunita Gupta',
     role: 'Pilgrimage Tour, Ghaziabad',
     initial: 'S',
@@ -26,6 +29,7 @@ const testimonials = [
     color: '#2056a8',
   },
   {
+    id: 4,
     name: 'Amit Verma',
     role: 'Wedding Client, Faridabad',
     initial: 'A',
@@ -34,6 +38,7 @@ const testimonials = [
     color: '#1a3a6e',
   },
   {
+    id: 5,
     name: 'Deepak Malhotra',
     role: 'Tour Group, Gurgaon',
     initial: 'D',
@@ -42,6 +47,7 @@ const testimonials = [
     color: '#d96b10',
   },
   {
+    id: 6,
     name: 'Meera Singh',
     role: 'Travel Blogger, Delhi',
     initial: 'M',
@@ -51,137 +57,229 @@ const testimonials = [
   },
 ]
 
-function StarIcon({ filled = true }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5">
-      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-    </svg>
-  )
+function getCardsPerView() {
+  if (typeof window === "undefined") return 3
+  if (window.innerWidth <= 640) return 1
+  if (window.innerWidth <= 1024) return 2
+  return 3
 }
 
+const StarIcon = ({ filled }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5">
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+  </svg>
+)
+
+const VerifiedBadge = () => (
+  <span className="testimonial-verified">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+      <polyline points="20 6 9 17 4 12"/>
+    </svg>
+    Verified Trip
+  </span>
+)
+
+const AUTO_PLAY_MS = 5000
+
 export default function Testimonials() {
-  const [activeGroup, setActiveGroup] = useState(0)
-  const groups = [
-    testimonials.slice(0, 3),
-    testimonials.slice(3, 6),
-  ]
-  const current = groups[activeGroup]
+  const [index, setIndex] = useState(0)
+  const [cardsPerView, setCardsPerView] = useState(getCardsPerView())
+  const [isDragging, setIsDragging] = useState(false)
+  const [progress, setProgress] = useState(0)
+
+  const trackRef = useRef(null)
+  const dragStartX = useRef(0)
+  const dragCurrentX = useRef(0)
+  const autoTimer = useRef(null)
+  const progressTimer = useRef(null)
+
+  const maxIndex = testimonials.length - cardsPerView
+  const clamp = (n) => Math.max(0, Math.min(n, maxIndex))
+
+  useEffect(() => {
+    const onResize = () => {
+      const cpv = getCardsPerView()
+      setCardsPerView(cpv)
+      setIndex((i) => Math.min(i, testimonials.length - cpv))
+    }
+    window.addEventListener("resize", onResize)
+    return () => window.removeEventListener("resize", onResize)
+  }, [])
+
+  const resetAutoPlay = useCallback(() => {
+    clearInterval(autoTimer.current)
+    clearInterval(progressTimer.current)
+    setProgress(0)
+
+    progressTimer.current = setInterval(() => {
+      setProgress((p) => (p >= 100 ? 0 : p + 1))
+    }, AUTO_PLAY_MS / 100)
+
+    autoTimer.current = setInterval(() => {
+      setIndex((i) => (i >= maxIndex ? 0 : i + 1))
+      setProgress(0)
+    }, AUTO_PLAY_MS)
+  }, [maxIndex])
+
+  useEffect(() => {
+    resetAutoPlay()
+    return () => {
+      clearInterval(autoTimer.current)
+      clearInterval(progressTimer.current)
+    }
+  }, [resetAutoPlay])
+
+  const goTo = (n) => {
+    setIndex(clamp(n))
+    resetAutoPlay()
+  }
+
+  const prev = () => goTo(index - 1)
+  const next = () => goTo(index + 1)
+
+  const onPointerDown = (e) => {
+    dragStartX.current = e.clientX
+    dragCurrentX.current = e.clientX
+    setIsDragging(true)
+  }
+
+  const onPointerMove = (e) => {
+    if (!isDragging) return
+    dragCurrentX.current = e.clientX
+  }
+
+  const onPointerUp = () => {
+    if (!isDragging) return
+    setIsDragging(false)
+    const delta = dragCurrentX.current - dragStartX.current
+    if (Math.abs(delta) > 50) {
+      if (delta < 0) next()
+      else prev()
+    }
+  }
+
+  const cardWidth = trackRef.current?.children[0]?.getBoundingClientRect().width || 0
+  const gap = 24 // matching var(--sp-6) or as per flex gap
+  const translateX = -(index * (cardWidth + 24))
 
   return (
     <section className="testimonials" id="testimonials">
       <div className="container">
-        <div className="section-header animate-on-scroll">
-          <span className="section-eyebrow">Testimonials</span>
-          <h2 className="section-title">What Our Travellers Say</h2>
-          <p className="section-subtitle">
-            Over 10,000 happy customers trust ANT Travels for their most important journeys.
-            Here's what some of them have shared.
+        <div className="testimonials-header animate-on-scroll">
+          <span className="testimonials-eyebrow">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{ marginRight: '6px', marginTop: '-2px' }}>
+              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+            </svg>
+            CUSTOMER STORIES
+          </span>
+          <h2 className="testimonials-title">
+            Trusted by travellers who <br />
+            <span>expect the best</span>
+          </h2>
+          <p className="testimonials-subtitle">
+            Don't take our word for it — hear directly from the people who have transformed their journeys with our premium fleet.
           </p>
         </div>
 
-        <div style={{ overflow: 'hidden' }}>
+        <div className="testimonials-viewport">
           <div
-            className="testimonials-track"
-            style={{
-              transform: `translateX(${activeGroup * -100}%)`,
-              width: `${groups.length * 100}%`,
+            ref={trackRef}
+            className={`testimonials-track ${isDragging ? "is-dragging" : ""}`}
+            style={{ 
+              transform: `translateX(${translateX}px)`,
+              gap: '24px' 
             }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
           >
-            {groups.map((group, gi) => (
-              <div
-                key={gi}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, 1fr)',
-                  gap: 'var(--sp-5)',
-                  width: `${100 / groups.length}%`,
-                  flexShrink: 0,
-                }}
-              >
-                {group.map((t, i) => (
-                  <div key={i} className="testimonial-card animate-on-scroll">
-                    <div className="testimonial-stars" style={{ color: '#f5c842' }}>
-                      {Array.from({ length: t.stars }).map((_, j) => <StarIcon key={j} />)}
-                    </div>
-                    <p className="testimonial-text">"{t.text}"</p>
-                    <div className="testimonial-author">
-                      <div
-                        className="testimonial-avatar"
-                        style={{ background: `linear-gradient(135deg, ${t.color}, #f47c20)` }}
-                      >
-                        {t.initial}
-                      </div>
-                      <div>
-                        <div className="testimonial-name">{t.name}</div>
-                        <div className="testimonial-role">{t.role}</div>
-                      </div>
-                    </div>
+            {testimonials.map((t) => (
+              <div key={t.id} className="testimonial-card">
+                <div className="testimonial-stars">
+                  {[...Array(5)].map((_, i) => (
+                    <StarIcon key={i} filled={i < t.stars} />
+                  ))}
+                </div>
+
+                <p className="testimonial-text">"{t.text}"</p>
+
+                <div className="testimonial-author">
+                  <div
+                    className="testimonial-avatar"
+                    style={{ background: `linear-gradient(135deg, ${t.color}, var(--clr-orange))` }}
+                  >
+                    {t.initial}
                   </div>
-                ))}
+
+                  <div className="testimonial-info">
+                    <div className="testimonial-name">{t.name}</div>
+                    <div className="testimonial-role">{t.role}</div>
+                    <VerifiedBadge />
+                  </div>
+                </div>
               </div>
             ))}
           </div>
         </div>
 
         <div className="testimonials-controls">
-          <button
-            className="testi-nav"
-            onClick={() => setActiveGroup(g => Math.max(0, g - 1))}
+          <button 
+            className="testi-nav" 
+            onClick={prev} 
+            disabled={index === 0}
             aria-label="Previous testimonials"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
           </button>
+
           <div className="testi-dots">
-            {groups.map((_, i) => (
+            {Array.from({ length: testimonials.length - cardsPerView + 1 }).map((_, i) => (
               <button
                 key={i}
-                className={`testi-dot ${activeGroup === i ? 'active' : ''}`}
-                onClick={() => setActiveGroup(i)}
-                aria-label={`Go to testimonial group ${i + 1}`}
+                className={`testi-dot ${index === i ? "active" : ""}`}
+                onClick={() => goTo(i)}
+                aria-label={`Go to group ${i + 1}`}
               />
             ))}
           </div>
-          <button
-            className="testi-nav"
-            onClick={() => setActiveGroup(g => Math.min(groups.length - 1, g + 1))}
+
+          <button 
+            className="testi-nav" 
+            onClick={next} 
+            disabled={index >= maxIndex}
             aria-label="Next testimonials"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
           </button>
+
+          <div className="testi-progress">
+            <div className="testi-progress-fill" style={{ width: `${progress}%` }} />
+          </div>
         </div>
 
-        {/* Overall Rating */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 'var(--sp-4)',
-          marginTop: 'var(--sp-10)',
-          padding: 'var(--sp-6)',
-          background: 'var(--clr-off-white)',
-          borderRadius: 'var(--radius-lg)',
-          border: '1px solid var(--clr-gray-200)',
-        }}>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '3rem', fontWeight: 800, color: 'var(--clr-navy)', lineHeight: 1 }}>4.9</div>
-            <div style={{ color: '#f5c842', display: 'flex', gap: 2, justifyContent: 'center', margin: '4px 0' }}>
-              {[1,2,3,4,5].map(i => <StarIcon key={i} />)}
-            </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--clr-text-muted)' }}>Average Rating</div>
+        <div className="testimonials-rating-strip animate-on-scroll">
+          <div className="rating-stat">
+            <div className="rating-stat-value">4.9/5</div>
+            <div className="rating-stat-label">Google Rating</div>
           </div>
-          <div style={{ width: 1, height: 60, background: 'var(--clr-gray-200)' }} />
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--clr-orange)', lineHeight: 1 }}>10,000+</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--clr-text-muted)', marginTop: 4 }}>Happy Travellers</div>
+          <div className="rating-divider" />
+          <div className="rating-stat">
+            <div className="rating-stat-value">12k+</div>
+            <div className="rating-stat-label">Happy Guests</div>
           </div>
-          <div style={{ width: 1, height: 60, background: 'var(--clr-gray-200)' }} />
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--clr-blue)', lineHeight: 1 }}>15+</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--clr-text-muted)', marginTop: 4 }}>Years of Service</div>
+          <div className="rating-divider" />
+          <div className="rating-stat">
+            <div className="rating-stat-value">15+</div>
+            <div className="rating-stat-label">Years of Trust</div>
+          </div>
+          <div className="rating-divider" />
+          <div className="rating-stat">
+            <div className="rating-stat-value">24/7</div>
+            <div className="rating-stat-label">Guest Support</div>
           </div>
         </div>
       </div>
